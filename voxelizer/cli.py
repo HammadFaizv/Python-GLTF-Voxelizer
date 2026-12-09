@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .assign import BlockPalette
-from .export import export_obj, export_schematic
+from .export import export_obj, export_schematic, export_litematic
 from .grid import VoxelGrid
 from .loader import GLBReader
 from .pipeline import voxelize
@@ -24,7 +24,7 @@ def positive_int(value):
 def parser():
     result = argparse.ArgumentParser(description='Convert a static GLTF/GLB scene into colored surface voxels.')
     result.add_argument('input', type=Path)
-    result.add_argument('-o', '--output', type=Path, required=True, help='.obj, .schem (1.16.5), or .schematic (1.12.2)')
+    result.add_argument('-o', '--output', type=Path, required=True, help='.obj, .schem or .litematic (26.2), .schematic (legacy 1.12.2)')
     result.add_argument('-r', '--resolution', type=positive_int, nargs='+', default=[128], help='longest-axis cell count, or X Y Z limits')
     result.add_argument('--batch-size', type=positive_int, default=8192, help='triangles per batch')
     result.add_argument('--workers', type=positive_int, default=min(4, os.cpu_count() or 1))
@@ -34,10 +34,13 @@ def parser():
     result.add_argument('--work-dir', type=Path, help='temporary grid and export storage directory')
     result.add_argument('--palette', choices=['opaque', 'all', 'wool', 'concrete'], default='opaque')
     result.add_argument('--palette-file', type=Path, help='custom palette JSON')
-    result.add_argument('--color-metric', choices=['lab', 'rgb'], default='lab')
+    result.add_argument('--blocks', nargs='+', help='match only these block names or states')
+    result.add_argument('--match-candidates', type=positive_int, default=16, help='number of perceptual-match candidates per voxel')
+    result.add_argument('--texture-weight', type=float, default=0.05, help='penalty for within-texture color variation')
+    result.add_argument('--color-metric', choices=['ciede2000', 'lab', 'rgb'], default='ciede2000')
     result.add_argument('--alpha-cutoff', type=float, default=0.5, help='occupancy threshold for BLEND materials')
     result.add_argument('--greedy', action='store_true', help='merge equal-color OBJ faces using 8-bit RGB')
-    result.add_argument('--data-version', type=positive_int, default=2586, help='Minecraft data version for .schem; default 1.16.5')
+    result.add_argument('--data-version', type=positive_int, default=None, help='Minecraft data version; default follows palette (26.2: 4903)')
     result.add_argument('--overwrite', action='store_true')
     result.add_argument('--stats', type=Path, help='write JSON timings and counts')
     result.add_argument('--quiet', action='store_true')
@@ -54,8 +57,8 @@ def main(argv=None):
         if not 0 <= arguments.alpha_cutoff <= 1:
             raise ValueError('Alpha cutoff must be between zero and one')
         suffix = arguments.output.suffix.lower()
-        if suffix not in ('.obj', '.schem', '.schematic'):
-            raise ValueError('Output extension must be .obj, .schem, or .schematic')
+        if suffix not in ('.obj', '.schem', '.schematic', '.litematic'):
+            raise ValueError('Output extension must be .obj, .schem, .schematic, or .litematic')
         if arguments.output.resolve() == arguments.input.resolve():
             raise ValueError('Input and output must be different files')
         if arguments.output.exists() and not arguments.overwrite:
@@ -65,7 +68,7 @@ def main(argv=None):
         if arguments.stats and arguments.stats.exists() and not arguments.overwrite:
             raise ValueError('Statistics file exists; pass --overwrite to replace it')
         started = time.perf_counter()
-        palette = BlockPalette(arguments.palette, arguments.palette_file, suffix == '.schematic', arguments.color_metric) if suffix != '.obj' else None
+        palette = BlockPalette(arguments.palette, arguments.palette_file, suffix == '.schematic', arguments.color_metric, selected=arguments.blocks, candidates=arguments.match_candidates, texture_weight=arguments.texture_weight) if suffix != '.obj' else None
         with GLBReader(arguments.input, arguments.texture_cache_mb) as reader:
             transform = GridTransform.from_bounds(*reader.bounds(), arguments.resolution)
             bounds_seconds = time.perf_counter() - started
@@ -80,6 +83,8 @@ def main(argv=None):
                 export_started = time.perf_counter()
                 if suffix == '.obj':
                     stats['faces'] = export_obj(grid, arguments.output, arguments.overwrite, arguments.greedy)
+                elif suffix == '.litematic':
+                    export_litematic(grid, palette, arguments.output, arguments.overwrite, arguments.data_version)
                 else:
                     export_schematic(grid, palette, arguments.output, suffix == '.schematic', arguments.overwrite, arguments.data_version, arguments.work_dir)
                 stats['export_seconds'] = time.perf_counter()-export_started

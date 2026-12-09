@@ -53,6 +53,8 @@ class ViewerServer:
         kind = parts[1]
         if kind == 'app':
             root, relative = self.assets, parts[2:]
+        elif kind == 'textures':
+            root, relative = Path(__file__).parent/'data', parts[2:]
         elif kind == 'preview':
             root, relative = self.work_dir, parts[2:]
         elif kind == 'model' and len(parts) >= 4 and parts[2] in self.models:

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from .assign import BlockPalette, linear_to_srgb
+from .color import exposure_masks
 
 
 @dataclass
@@ -14,8 +15,13 @@ class Conversion:
     transform: object
     stats: dict
     preview: dict
+    palette: object = None
+    assignment: object = None
 
     def close(self):
+        if self.assignment:
+            self.assignment.close()
+            self.assignment = None
         self.grid.close()
 
 
@@ -32,7 +38,7 @@ def exposed_cells(grid, z):
     return occupied & ~surrounded
 
 
-def create_preview(grid, filename, limit=200000, cancelled=None):
+def create_preview(grid, filename, limit=200000, cancelled=None, palette=None, assign_blocks=True, assigned_indices=None):
     if limit < 1:
         raise ValueError('Preview limit must be positive')
     surface = 0
@@ -48,7 +54,7 @@ def create_preview(grid, filename, limit=200000, cancelled=None):
     colors = np.empty((count, 3), dtype=np.uint8)
     minecraft = np.empty((count, 3), dtype=np.uint8)
     block_ids = np.empty(count, dtype='<u2')
-    palette = BlockPalette()
+    palette = (palette or BlockPalette()) if assign_blocks else None
     seen = offset = 0
     for z in range(grid.shape[2]):
         if cancelled and cancelled():
@@ -62,10 +68,13 @@ def create_preview(grid, filename, limit=200000, cancelled=None):
             continue
         values = grid.values[z, y, x]
         rgb = values[:, :3] / values[:, 3, None]
-        ids = palette.match(rgb)
+        if palette:
+            ids = assigned_indices[z, y, x] if assigned_indices is not None else palette.match(rgb, exposure_masks(grid, z, y, x))
+        else:
+            ids = np.zeros(size, dtype=np.uint16)
         positions[offset:offset+size] = np.column_stack((x, y, np.full(size, z)))
         colors[offset:offset+size] = np.rint(linear_to_srgb(rgb) * 255).astype(np.uint8)
-        minecraft[offset:offset+size] = np.rint(palette.rgb[ids-1] * 255).astype(np.uint8)
+        minecraft[offset:offset+size] = np.rint(palette.rgb[ids-1] * 255).astype(np.uint8) if palette else colors[offset:offset+size]
         block_ids[offset:offset+size] = ids
         offset += size
     filename = Path(filename)
@@ -74,4 +83,4 @@ def create_preview(grid, filename, limit=200000, cancelled=None):
         for array in (positions, colors, minecraft, block_ids):
             stream.write(array.tobytes())
     return {'count': count, 'surface': surface, 'sampled': count < surface,
-            'shape': grid.shape, 'palette': palette.names}
+            'shape': grid.shape, 'palette': palette.names if palette else [], 'assigned': palette is not None}

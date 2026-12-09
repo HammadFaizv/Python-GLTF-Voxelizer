@@ -1,4 +1,5 @@
 iniconfig==2.3.1
+litemapy==0.11.0b0
 llvmlite==0.50.0
 nbtlib==2.0.4
 numba==0.68.1
@@ -15,3 +16,4 @@ PySide6_WebEngine==6.12.1.140
 pytest==9.2.0
 scipy==1.18.1
 shiboken6==6.12.1
+typing_extensions==4.16.0

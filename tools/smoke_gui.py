@@ -12,6 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description='Exercise desktop loading, conversion, and all three render modes.')
     parser.add_argument('model', type=Path, nargs='?', default=Path('meshes/kettle.glb'))
     parser.add_argument('--screenshots', type=Path)
+    parser.add_argument('--size', type=int, nargs=3, metavar=('X', 'Y', 'Z'), help='test independent block dimensions')
     args = parser.parse_args()
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
@@ -36,22 +37,37 @@ def main():
             nonlocal success
             state = json.loads(value) if value else {}
             print(json.dumps(state, indent=2), flush=True)
-            success = bool(state.get('original') and state.get('voxels') and state.get('mode') == 'minecraft')
+            success = bool(state.get('original') and state.get('voxels') and state.get('mode') == 'minecraft' and state.get('assigned') and state.get('textured'))
             capture('minecraft')
             window.close()
             app.quit()
         window.page.runJavaScript('JSON.stringify(window.viewerState())', inspected)
 
+    def assign_after_voxelization():
+        assert window.assign_button.isEnabled()
+        assert not window.export_button.isEnabled()
+        window.assign_button.click()
+
     def event(kind, payload):
         if kind == 'ready':
             QTimer.singleShot(0, lambda: window.load_model(args.model))
         elif kind == 'model':
+            if args.size:
+                window.aspect_check.setChecked(False)
+                for spin, value in zip(window.size_inputs, args.size):
+                    spin.setValue(value)
+            assert not window.assign_button.isEnabled()
             QTimer.singleShot(600, lambda: capture('original'))
             QTimer.singleShot(900, window.convert)
         elif kind == 'preview':
-            QTimer.singleShot(600, lambda: capture('voxels'))
-            QTimer.singleShot(900, lambda: window.set_mode('minecraft'))
-            QTimer.singleShot(1500, finish)
+            if not json.loads(payload).get('assigned'):
+                assert window.result.palette is None
+                assert not window.mode_buttons['minecraft'].isEnabled()
+                QTimer.singleShot(600, lambda: capture('voxels'))
+                QTimer.singleShot(900, assign_after_voxelization)
+            else:
+                assert window.result.assignment is not None
+                QTimer.singleShot(900, finish)
         elif kind in ('renderer-error', 'error', 'preview-error'):
             fail(kind, payload)
 

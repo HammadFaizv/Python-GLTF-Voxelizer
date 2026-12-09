@@ -198,3 +198,21 @@ def merge_rectangles(mask):
             rectangles[count] = (u, v, end_u-u, end_v-v, color)
             count += 1
     return rectangles[:count]
+
+
+@njit(cache=True)
+def pack_block_states(values, bits, carry, used):
+    words = np.empty((len(values)*bits+63)//64+1, dtype=np.uint64)
+    count = 0
+    for value in values:
+        number = np.uint64(value)
+        carry |= number << np.uint64(used)
+        free = 64-used
+        if bits >= free:
+            words[count] = carry
+            count += 1
+            used = bits-free
+            carry = number >> np.uint64(free) if used else np.uint64(0)
+        else:
+            used += bits
+    return words[:count], carry, used

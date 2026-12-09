@@ -2,13 +2,15 @@ import gzip
 import os
 import struct
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
 from .assign import linear_to_srgb
-from .kernel import encode_varints, merge_rectangles
+from .kernel import encode_varints, merge_rectangles, pack_block_states
+from .catalog import parse_state
 
 
 @contextmanager
@@ -52,7 +54,8 @@ def _empty_list(stream, name):
     stream.write(struct.pack('>Bi', 10, 0))
 
 
-def export_schematic(grid, palette, filename, legacy=False, overwrite=False, data_version=2586, work_dir=None):
+def export_schematic(grid, palette, filename, legacy=False, overwrite=False, data_version=None, work_dir=None):
+    data_version = palette.data_version if data_version is None else data_version
     if legacy and not palette.legacy:
         raise ValueError("Legacy export requires a legacy block palette")
     if data_version < 1:
@@ -77,7 +80,7 @@ def export_schematic(grid, palette, filename, legacy=False, overwrite=False, dat
                     for y in range(int(lower[1]), int(upper[1])+1):
                         for z in range(int(lower[2]), int(upper[2])+1):
                             row = grid.values[z, y, lower[0]:upper[0]+1]
-                            stream.write(lookup[palette.row(row)].tobytes())
+                            stream.write(lookup[palette.grid_row(grid, z, y, int(lower[0]), int(upper[0])+1)].tobytes())
                 _empty_list(stream, 'Entities')
                 _empty_list(stream, 'TileEntities')
             else:
@@ -95,7 +98,7 @@ def export_schematic(grid, palette, filename, legacy=False, overwrite=False, dat
                     for y in range(int(lower[1]), int(upper[1])+1):
                         for z in range(int(lower[2]), int(upper[2])+1):
                             row = grid.values[z, y, lower[0]:upper[0]+1]
-                            encoded = encode_varints(palette.row(row))
+                            encoded = encode_varints(palette.grid_row(grid, z, y, int(lower[0]), int(upper[0])+1))
                             size += len(encoded)
                             if size > 2**31-1:
                                 raise ValueError('Encoded block data exceeds the NBT byte-array limit')
@@ -186,3 +189,71 @@ def export_greedy_obj(grid, filename, overwrite=False):
                         stream.write('f -4 -3 -2 -1\n')
                         faces += 1
     return faces
+
+
+def _vector(stream, name, values):
+    _header(stream, 10, name)
+    for axis, value in zip(('x', 'y', 'z'), values):
+        _number(stream, 3, axis, int(value))
+    stream.write(b'\0')
+
+
+def export_litematic(grid, palette, filename, overwrite=False, data_version=None):
+    data_version = palette.data_version if data_version is None else data_version
+    if data_version < 1:
+        raise ValueError('Minecraft data version must be positive')
+    lower, upper = grid.bounds()
+    shape = upper-lower+1
+    volume = int(np.prod(shape))
+    if volume > 2**31-1:
+        raise ValueError('Litematic region exceeds the supported block-count limit')
+    bits = max(2, (len(palette.names)-1).bit_length())
+    word_count = (volume*bits+63)//64
+    if word_count > 2**31-1:
+        raise ValueError('Litematic packed array exceeds the NBT limit')
+    with atomic_output(filename, binary=True, overwrite=overwrite) as raw:
+        with gzip.GzipFile(fileobj=raw, mode='wb', mtime=0) as stream:
+            _header(stream, 10, '')
+            _number(stream, 3, 'Version', 6)
+            _number(stream, 3, 'SubVersion', 1)
+            _number(stream, 3, 'MinecraftDataVersion', data_version)
+            _header(stream, 10, 'Metadata')
+            _string(stream, 'Name', Path(filename).stem)
+            _string(stream, 'Author', 'GLTF Voxelizer')
+            _string(stream, 'Description', 'Voxelized surface mesh')
+            now = int(time.time()*1000)
+            _number(stream, 4, 'TimeCreated', now, 'q')
+            _number(stream, 4, 'TimeModified', now, 'q')
+            _number(stream, 3, 'RegionCount', 1)
+            _number(stream, 3, 'TotalVolume', volume)
+            _number(stream, 3, 'TotalBlocks', grid.count())
+            _vector(stream, 'EnclosingSize', shape)
+            stream.write(b'\0')
+            _header(stream, 10, 'Regions')
+            _header(stream, 10, 'main')
+            _vector(stream, 'Position', lower)
+            _vector(stream, 'Size', shape)
+            _header(stream, 9, 'BlockStatePalette')
+            stream.write(struct.pack('>Bi', 10, len(palette.names)))
+            for state in palette.names:
+                name, properties = parse_state(state)
+                _string(stream, 'Name', name)
+                if properties:
+                    _header(stream, 10, 'Properties')
+                    for key, value in sorted(properties.items()):
+                        _string(stream, key, value)
+                    stream.write(b'\0')
+                stream.write(b'\0')
+            for tag in ('Entities', 'TileEntities', 'PendingBlockTicks', 'PendingFluidTicks'):
+                _empty_list(stream, tag)
+            _header(stream, 12, 'BlockStates')
+            stream.write(struct.pack('>i', word_count))
+            carry, used = np.uint64(0), 0
+            for y in range(int(lower[1]), int(upper[1])+1):
+                for z in range(int(lower[2]), int(upper[2])+1):
+                    values = palette.grid_row(grid, z, y, int(lower[0]), int(upper[0])+1)
+                    words, carry, used = pack_block_states(values, bits, np.uint64(carry), used)
+                    stream.write(words.astype('>u8').tobytes())
+            if used:
+                stream.write(struct.pack('>Q', int(carry)))
+            stream.write(b'\0\0\0')

@@ -1,0 +1,11 @@
+{
+  "seed": 23,
+  "samples": 500,
+  "palette": "concrete",
+  "texture_weight": 0,
+  "metric": "Mean CIEDE2000 distance",
+  "input_space": "linear RGB",
+  "rgb": 18.703998139839683,
+  "ciede2000": 15.918554827508727,
+  "improvement_percent": 14.892234759144555
+}
