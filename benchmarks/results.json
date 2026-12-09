@@ -1,0 +1,97 @@
+{
+  "environment": {
+    "python": "3.14.4",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H"
+  },
+  "synthetic_warmed_voxelization": [
+    {
+      "triangles": 1000000,
+      "contributions": 1194416,
+      "degenerate_triangles": 0,
+      "voxelization_seconds": 2.58936604200062,
+      "elapsed_seconds": 2.5894775470005698,
+      "voxels": 910603,
+      "input_bytes": 36000308,
+      "grid_bytes": 33554432,
+      "peak_rss_mib": 280.66796875,
+      "workers": 4,
+      "resolution": 128,
+      "storage": "disk",
+      "batch_size": 8192
+    },
+    {
+      "triangles": 10000000,
+      "contributions": 11942947,
+      "degenerate_triangles": 0,
+      "voxelization_seconds": 24.961845861002075,
+      "elapsed_seconds": 24.962113860998215,
+      "voxels": 2090059,
+      "input_bytes": 360000312,
+      "grid_bytes": 33554432,
+      "peak_rss_mib": 589.87109375,
+      "workers": 4,
+      "resolution": 128,
+      "storage": "disk",
+      "batch_size": 8192
+    }
+  ],
+  "bundled_models": [
+    {
+      "input": "meshes/christmas_bell.glb",
+      "output_format": "schem",
+      "triangles": 8704,
+      "contributions": 73928,
+      "degenerate_triangles": 0,
+      "voxelization_seconds": 0.20069361300193123,
+      "shape_xyz": [
+        57,
+        64,
+        55
+      ],
+      "storage": "disk",
+      "grid_bytes": 3210240,
+      "bounds_seconds": 0.0020773369978996925,
+      "voxels": 23119,
+      "origin": [
+        -0.06600531555435273,
+        -0.09287062839197566,
+        -0.06601510333421093
+      ],
+      "scale": 331.735503125652,
+      "export_seconds": 0.20438283099792898,
+      "total_seconds": 0.4090386199968634
+    },
+    {
+      "input": "meshes/mutant_skull.glb",
+      "output_format": "greedy OBJ",
+      "triangles": 5022,
+      "contributions": 61108,
+      "degenerate_triangles": 0,
+      "voxelization_seconds": 0.22303317399928346,
+      "shape_xyz": [
+        96,
+        46,
+        81
+      ],
+      "storage": "memory",
+      "grid_bytes": 5723136,
+      "bounds_seconds": 0.0017988990002777427,
+      "voxels": 21356,
+      "origin": [
+        -112.45679473876953,
+        -28.23732185363766,
+        -118.60880279541016
+      ],
+      "scale": 0.42683058957443304,
+      "faces": 38959,
+      "export_seconds": 0.29131499400318717,
+      "total_seconds": 0.5178397259987833
+    }
+  ],
+  "notes": [
+    "Synthetic timings exclude generation, bounds, and export; use small randomly distributed triangles.",
+    "Peak RSS is Linux ru_maxrss and includes JIT runtime and resident memory maps.",
+    "Bundled-model timings include export; compiled kernels were cached."
+  ]
+}

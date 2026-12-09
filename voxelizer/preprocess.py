@@ -1,26 +1,34 @@
+from dataclasses import dataclass
+
 import numpy as np
 
+
+@dataclass(frozen=True)
+class GridTransform:
+    origin: np.ndarray
+    scale: float
+    shape: tuple[int, int, int]
+
+    @classmethod
+    def from_bounds(cls, lower, upper, resolution):
+        lower = np.asarray(lower, dtype=np.float64)
+        upper = np.asarray(upper, dtype=np.float64)
+        limits = np.broadcast_to(np.asarray(resolution, dtype=np.int64), (3,))
+        extent = upper - lower
+        if np.any(limits < 1) or not np.all(np.isfinite([lower, upper])):
+            raise ValueError("Bounds must be finite and resolution must be positive")
+        if np.any(extent < 0) or not np.any(extent > 0):
+            raise ValueError("Mesh has no spatial extent")
+        scale = float(np.min(limits[extent > 0] / extent[extent > 0]))
+        shape = np.maximum(1, np.ceil(extent * scale - 1e-9).astype(np.int64))
+        return cls(lower, scale, tuple(int(v) for v in shape))
+
+    def apply(self, points):
+        return (np.asarray(points, dtype=np.float64) - self.origin) * self.scale
+
+
 def resize_model(triangles, voxel_size):
-    print(triangles.shape)
-    x = triangles[:,:,0]
-    y = triangles[:,:,1]
-    z = triangles[:,:,2]
-    min_x, min_y, min_z = np.min(x), np.min(y), np.min(z)
-    max_x, max_y, max_z = np.max(x), np.max(y), np.max(z)
-
-    curr_x = max_x - min_x
-    curr_y = max_y - min_y
-    curr_z = max_z - min_z
-
-    scale_factor_x = voxel_size[0] / curr_x
-    scale_factor_y = voxel_size[1] / curr_y
-    scale_factor_z = voxel_size[2] / curr_z
-
-    scale = min(scale_factor_x, scale_factor_y, scale_factor_z)
-
-    for i in range(len(triangles)):
-        for j in range(len(triangles[i])):
-            for k in range(len(triangles[i][j])):
-                triangles[i][j][k] *= scale
-    
-    return triangles
+    triangles = np.asarray(triangles, dtype=np.float64)
+    points = triangles.reshape(-1, 3)
+    transform = GridTransform.from_bounds(points.min(0), points.max(0), voxel_size)
+    return transform.apply(triangles)

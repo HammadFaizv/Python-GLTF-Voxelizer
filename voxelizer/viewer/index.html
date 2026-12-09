@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxelizer viewport</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script src="../preview/qwebchannel.js"></script>
+</head>
+<body>
+<div id="viewport"></div>
+<div class="topline"><span class="dot"></span><span id="view-label">PERSPECTIVE</span><span class="tag">Y UP</span></div>
+<div id="empty"><div class="cube">◇</div><h1>A new perspective.</h1><p>Open a GLTF or GLB model to get started.</p><span>ORBIT · INSPECT · VOXELIZE</span></div>
+<div id="notice" hidden></div>
+<div id="selection" hidden></div>
+<div class="bottomline"><span>Drag to orbit <b>·</b> Right-drag to pan <b>·</b> Scroll to zoom</span><span id="renderer-label">3D VIEWPORT</span></div>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
